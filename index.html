@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>锐春声音克隆工具</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      background-attachment: fixed;
+      color: #333;
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+    .container { max-width: 680px; margin: 0 auto; }
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    .subtitle { font-size: 14px; color: rgba(255,255,255,0.75); margin-bottom: 24px; }
+
+    /* API Key 区域 */
+    .api-key-bar {
+      background: rgba(255,255,255,0.15);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .api-key-bar label { font-size: 13px; color: rgba(255,255,255,0.9); white-space: nowrap; font-weight: 500; }
+    .api-key-bar input {
+      flex: 1;
+      border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-family: monospace;
+      outline: none;
+      background: rgba(255,255,255,0.9);
+      color: #333;
+    }
+    .api-key-bar input:focus { border-color: #fff; background: #fff; }
+    .btn-api {
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.35);
+      background: rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.9);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+    .btn-api:hover { background: rgba(255,255,255,0.28); }
+    .btn-api.danger:hover { background: rgba(255,80,80,0.35); border-color: rgba(255,80,80,0.5); }
+    .api-key-saved {
+      font-size: 11px;
+      color: rgba(255,255,255,0.6);
+      white-space: nowrap;
+      display: none;
+    }
+    .api-key-saved.show { display: block; }
+
+    /* 步骤卡片 */
+    .step-card {
+      background: #fff;
+      border: 1.5px solid #e8e8e8;
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 14px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+    .step-card.active {
+      border-color: #667eea;
+      box-shadow: 0 4px 16px rgba(102,126,234,0.18);
+    }
+    .step-card.done {
+      border-color: #34c759;
+      box-shadow: 0 2px 8px rgba(52,199,89,0.12);
+    }
+    .step-card.disabled { opacity: 0.45; pointer-events: none; }
+
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .step-num {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(102,126,234,0.35);
+    }
+    .step-card.done .step-num {
+      background: linear-gradient(135deg, #34c759, #28a745);
+      box-shadow: 0 2px 6px rgba(52,199,89,0.35);
+    }
+    .step-title { font-size: 15px; font-weight: 600; color: #1a1a1a; }
+    .step-desc { font-size: 13px; color: #aaa; margin-left: auto; }
+
+    /* 上传区域 */
+    .upload-area {
+      border: 2px dashed #d0d0d0;
+      border-radius: 10px;
+      padding: 28px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: #fafafa;
+    }
+    .upload-area:hover { border-color: #667eea; background: #f5f6ff; }
+    .upload-area.has-file { border-color: #34c759; background: #f4fef7; }
+    .upload-icon { font-size: 32px; margin-bottom: 8px; }
+    .upload-text { font-size: 14px; color: #555; }
+    .upload-hint { font-size: 12px; color: #bbb; margin-top: 4px; }
+    #fileInput { display: none; }
+
+    /* 音频播放器 */
+    .audio-preview {
+      margin-top: 12px;
+      display: none;
+    }
+    .audio-preview.show { display: block; }
+    .audio-label { font-size: 12px; color: #999; margin-bottom: 6px; }
+    audio { width: 100%; height: 36px; }
+
+    /* 按钮 */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 22px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      transition: opacity 0.15s, transform 0.1s, box-shadow 0.15s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(102,126,234,0.35);
+    }
+    .btn-primary:hover:not(:disabled) { box-shadow: 0 4px 14px rgba(102,126,234,0.5); }
+    .btn-success {
+      background: linear-gradient(135deg, #34c759, #28a745);
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(52,199,89,0.3);
+    }
+    .btn-success:hover:not(:disabled) { box-shadow: 0 4px 14px rgba(52,199,89,0.45); }
+    .btn-outline { background: #fff; color: #667eea; border: 1.5px solid #667eea; }
+    .btn-outline:hover:not(:disabled) { background: #f5f6ff; }
+
+    /* 状态提示 */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-top: 12px;
+    }
+    .status-bar.info { background: #eef2ff; color: #667eea; }
+    .status-bar.success { background: #e6f9ed; color: #28a745; }
+    .status-bar.error { background: #fff0f0; color: #e53e3e; }
+    .status-bar.loading { background: #fff8e6; color: #d97706; }
+    .status-bar.hidden { display: none; }
+
+    /* 文本输入 */
+    textarea {
+      width: 100%;
+      border: 1.5px solid #e8e8e8;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      resize: none;
+      min-height: 100px;
+      overflow: hidden;
+      outline: none;
+      line-height: 1.6;
+      background: #fafafa;
+    }
+    textarea:focus { border-color: #667eea; background: #fff; }
+    .char-count { font-size: 12px; color: #bbb; text-align: right; margin-top: 4px; }
+
+    /* 我的音色库 */
+    .voice-library {
+      background: rgba(255,255,255,0.12);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .voice-library-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .voice-library-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .voice-library-hint { font-size: 12px; color: rgba(255,255,255,0.55); }
+    .voice-library-empty {
+      font-size: 13px;
+      color: rgba(255,255,255,0.5);
+      text-align: center;
+      padding: 12px 0;
+    }
+    .voice-card-list { display: flex; flex-direction: column; gap: 8px; }
+    .voice-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .voice-card:hover { background: rgba(255,255,255,0.2); border-color: rgba(255,255,255,0.4); }
+    .voice-card.selected { background: rgba(255,255,255,0.25); border-color: #fff; }
+    .voice-card-icon {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(255,255,255,0.3), rgba(255,255,255,0.1));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .voice-card-info { flex: 1; min-width: 0; }
+    .voice-card-name { font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .voice-card-meta { font-size: 11px; color: rgba(255,255,255,0.55); margin-top: 2px; }
+    .voice-card-remark { font-size: 11px; color: rgba(255,255,255,0.45); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .voice-card-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .btn-icon {
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.1);
+      color: rgba(255,255,255,0.8);
+      font-size: 13px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s;
+    }
+    .btn-icon:hover { background: rgba(255,255,255,0.22); }
+    .btn-icon.danger:hover { background: rgba(255,80,80,0.35); border-color: rgba(255,80,80,0.5); }
+
+    /* 保存音色弹窗 */
+    .modal-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.45);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 16px;
+      padding: 24px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+    }
+    .modal-title { font-size: 16px; font-weight: 700; margin-bottom: 16px; color: #1a1a1a; }
+    .modal label { font-size: 13px; color: #555; display: block; margin-bottom: 5px; margin-top: 12px; }
+    .modal label:first-of-type { margin-top: 0; }
+    .modal input, .modal textarea {
+      width: 100%;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      background: #fafafa;
+      resize: none;
+    }
+    .modal input:focus, .modal textarea:focus { border-color: #667eea; background: #fff; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 20px; justify-content: flex-end; }
+
+    /* 声音状态栏 */
+    .voice-status-bar {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: rgba(255,255,255,0.18);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.35);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .voice-status-bar.show { display: flex; }
+    .voice-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #34c759;
+      box-shadow: 0 0 0 3px rgba(52,199,89,0.3);
+      flex-shrink: 0;
+    }
+    .voice-status-text { font-size: 13px; color: #fff; flex: 1; }
+    .voice-status-text strong { font-weight: 600; }
+    .btn-change-voice {
+      font-size: 12px;
+      color: rgba(255,255,255,0.8);
+      background: rgba(255,255,255,0.15);
+      border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 6px;
+      padding: 5px 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+    .btn-change-voice:hover { background: rgba(255,255,255,0.25); }
+
+    /* 生成历史 */
+    .result-list { display: flex; flex-direction: column; gap: 10px; }
+    .result-item {
+      background: #f8f9ff;
+      border: 1.5px solid #e0e4ff;
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .result-item-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .result-item-label { font-size: 12px; color: #888; }
+    .result-item-text {
+      font-size: 13px;
+      color: #444;
+      margin-bottom: 10px;
+      line-height: 1.5;
+      word-break: break-all;
+    }
+    .result-item audio { width: 100%; height: 34px; margin-bottom: 8px; }
+    .result-item-actions { display: flex; gap: 8px; }
+    .btn-sm {
+      font-size: 12px;
+      padding: 5px 14px;
+      border-radius: 6px;
+    }
+
+    /* 继续生成区域 */
+    .continue-hint {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #667eea;
+      margin-bottom: 10px;
+      font-weight: 500;
+    }
+    .continue-hint.show { display: flex; }
+
+    /* 加载动画 */
+    .spinner {
+      width: 14px; height: 14px;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>锐春声音克隆工具</h1>
+  <p class="subtitle">上传音频样本 → 克隆音色 → 输入文案 → 生成语音</p>
+
+  <!-- API Key -->
+  <div class="api-key-bar">
+    <label>API Key</label>
+    <input type="password" id="apiKey" placeholder="请输入智谱 API Key（sk-...）" />
+    <span class="api-key-saved" id="apiKeySaved">✓ 已保存</span>
+    <button class="btn-api" onclick="saveApiKey()">保存</button>
+    <button class="btn-api danger" onclick="clearApiKey()">清除</button>
+  </div>
+
+  <!-- 我的音色库 -->
+  <div class="voice-library">
+    <div class="voice-library-header">
+      <span class="voice-library-title">🎤 我的音色</span>
+      <span class="voice-library-hint" id="libraryHint">最多保存 5 个</span>
+    </div>
+    <div id="voiceLibraryEmpty" class="voice-library-empty">暂无保存的音色，克隆成功后可保存到这里</div>
+    <div class="voice-card-list" id="voiceCardList"></div>
+  </div>
+
+  <!-- 当前声音状态栏（克隆成功后显示） -->
+  <div class="voice-status-bar" id="voiceStatusBar">
+    <div class="voice-dot"></div>
+    <div class="voice-status-text">当前声音：<strong id="voiceStatusName"></strong>，可直接输入新文案继续生成</div>
+    <button class="btn-change-voice" onclick="changeVoice()">更换声音</button>
+  </div>
+
+  <!-- 步骤1：上传音频 -->
+  <div class="step-card active" id="card1">
+    <div class="step-header">
+      <div class="step-num" id="num1">1</div>
+      <span class="step-title">上传音频样本</span>
+      <span class="step-desc">时长需 ≥ 10 秒</span>
+    </div>
+    <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()">
+      <div class="upload-icon">🎙️</div>
+      <div class="upload-text" id="uploadText">点击选择音频文件</div>
+      <div class="upload-hint">支持 MP3、WAV、M4A、AAC 格式</div>
+    </div>
+    <input type="file" id="fileInput" accept="audio/*" />
+    <div class="audio-preview" id="originalPreview">
+      <div class="audio-label">原始音频预览</div>
+      <audio id="originalAudio" controls></audio>
+    </div>
+    <div class="status-bar hidden" id="status1"></div>
+    <div style="margin-top:14px;">
+      <button class="btn btn-primary" id="btnUpload" onclick="uploadFile()" disabled>
+        上传并继续
+      </button>
+    </div>
+  </div>
+
+  <!-- 步骤2：克隆音色 -->
+  <div class="step-card disabled" id="card2">
+    <div class="step-header">
+      <div class="step-num" id="num2">2</div>
+      <span class="step-title">克隆音色</span>
+    </div>
+    <p style="font-size:13px;color:#666;margin-bottom:14px;">系统将基于你上传的音频，学习说话者的音色特征。</p>
+    <div class="status-bar hidden" id="status2"></div>
+    <button class="btn btn-primary" id="btnClone" onclick="cloneVoice()" disabled>
+      开始克隆
+    </button>
+  </div>
+  <div class="step-card disabled" id="card3">
+    <div class="step-header">
+      <div class="step-num" id="num3">3</div>
+      <span class="step-title">输入目标文案</span>
+    </div>
+    <div class="continue-hint" id="continueHint">
+      <span>♻️</span> 声音已就绪，直接输入新文案即可继续生成
+    </div>
+    <textarea id="inputText" placeholder="请输入想要用克隆声音朗读的文字内容..." oninput="updateCharCount()"></textarea>
+    <div class="char-count"><span id="charCount">0</span> 字</div>
+    <div class="status-bar hidden" id="status3"></div>
+    <div style="margin-top:14px;">
+      <button class="btn btn-primary" id="btnGenerate" onclick="generateSpeech()" disabled>
+        生成语音
+      </button>
+    </div>
+  </div>
+
+  <!-- 步骤4：生成历史 -->
+  <div class="step-card disabled" id="card4">
+    <div class="step-header">
+      <div class="step-num" id="num4">4</div>
+      <span class="step-title">生成结果</span>
+      <span class="step-desc" id="resultCount"></span>
+    </div>
+    <div class="status-bar hidden" id="status4"></div>
+    <div class="result-list" id="resultList"></div>
+  </div>
+</div>
+
+<!-- 保存音色弹窗 -->
+<div class="modal-overlay" id="saveModal">
+  <div class="modal">
+    <div class="modal-title">保存音色到本地</div>
+    <label>音色名称 <span style="color:#e53e3e">*</span></label>
+    <input type="text" id="saveVoiceName" placeholder="例如：张三的声音" maxlength="20" />
+    <label>备注（可选）</label>
+    <textarea id="saveVoiceRemark" placeholder="例如：适合正式场合朗读" rows="2" maxlength="50"></textarea>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeSaveModal()">跳过</button>
+      <button class="btn btn-primary" onclick="confirmSaveVoice()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const BASE_URL = 'https://open.bigmodel.cn/api/paas/v4';
+  const STORAGE_KEY = 'ruichun_voices';
+  const MAX_VOICES = 5;
+
+  let fileId = null;
+  let voiceId = null;
+  let voiceLabel = '';
+  let resultCount = 0;
+  let pendingSaveVoiceId = null;
+
+  // ── localStorage 音色库 ──────────────────────────────
+  function loadVoices() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+    catch(e) { return []; }
+  }
+  function saveVoices(list) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  }
+  function addVoice(voice) {
+    const list = loadVoices();
+    if (list.length >= MAX_VOICES) list.pop(); // 超出时移除最旧的
+    list.unshift(voice);
+    saveVoices(list);
+  }
+  function deleteVoice(id) {
+    saveVoices(loadVoices().filter(function(v) { return v.id !== id; }));
+  }
+
+  // ── 渲染音色库 ──────────────────────────────────────
+  function renderLibrary() {
+    const list = loadVoices();
+    const empty = document.getElementById('voiceLibraryEmpty');
+    const cardList = document.getElementById('voiceCardList');
+    const hint = document.getElementById('libraryHint');
+
+    hint.textContent = list.length + ' / ' + MAX_VOICES + ' 个';
+    empty.style.display = list.length === 0 ? 'block' : 'none';
+    cardList.innerHTML = '';
+
+    list.forEach(function(v) {
+      const card = document.createElement('div');
+      card.className = 'voice-card' + (voiceId === v.voiceId ? ' selected' : '');
+      card.dataset.vid = v.id;
+      card.innerHTML =
+        '<div class="voice-card-icon">🎙️</div>' +
+        '<div class="voice-card-info">' +
+          '<div class="voice-card-name">' + escHtml(v.name) + '</div>' +
+          '<div class="voice-card-meta">' + v.createdAt + '</div>' +
+          (v.remark ? '<div class="voice-card-remark">' + escHtml(v.remark) + '</div>' : '') +
+        '</div>' +
+        '<div class="voice-card-actions">' +
+          '<button class="btn-icon" title="使用此音色" onclick="selectVoice(\'' + v.id + '\')">▶</button>' +
+          '<button class="btn-icon danger" title="删除" onclick="removeVoice(\'' + v.id + '\', event)">✕</button>' +
+        '</div>';
+      cardList.appendChild(card);
+    });
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // 选择已保存音色，直接跳到步骤3
+  function selectVoice(id) {
+    const v = loadVoices().find(function(x) { return x.id === id; });
+    if (!v) return;
+
+    voiceId = v.voiceId;
+    voiceLabel = v.name;
+
+    // 更新状态栏
+    document.getElementById('voiceStatusName').textContent = v.name;
+    document.getElementById('voiceStatusBar').classList.add('show');
+
+    // 步骤1、2标记为完成（折叠）
+    document.getElementById('num1').textContent = '✓';
+    document.getElementById('num2').textContent = '✓';
+    setCardState('card1', 'done');
+    setCardState('card2', 'done');
+
+    // 步骤3激活
+    setCardState('card3', 'active');
+    document.getElementById('btnGenerate').disabled = false;
+    document.getElementById('continueHint').classList.add('show');
+
+    renderLibrary(); // 高亮选中项
+    // 滚动到步骤3
+    document.getElementById('card3').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function removeVoice(id, e) {
+    e.stopPropagation();
+    deleteVoice(id);
+    // 如果删除的是当前使用的音色，清空状态
+    const list = loadVoices();
+    renderLibrary();
+  }
+
+  // ── 保存弹窗 ────────────────────────────────────────
+  function openSaveModal(vid) {
+    pendingSaveVoiceId = vid;
+    document.getElementById('saveVoiceName').value = voiceLabel;
+    document.getElementById('saveVoiceRemark').value = '';
+    document.getElementById('saveModal').classList.add('show');
+    setTimeout(function() { document.getElementById('saveVoiceName').focus(); }, 100);
+  }
+  function closeSaveModal() {
+    document.getElementById('saveModal').classList.remove('show');
+    pendingSaveVoiceId = null;
+  }
+  function confirmSaveVoice() {
+    const name = document.getElementById('saveVoiceName').value.trim();
+    if (!name) { document.getElementById('saveVoiceName').focus(); return; }
+    const remark = document.getElementById('saveVoiceRemark').value.trim();
+    const now = new Date();
+    const dateStr = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
+    addVoice({
+      id: 'v_' + Date.now(),
+      name: name,
+      remark: remark,
+      voiceId: pendingSaveVoiceId,
+      createdAt: dateStr
+    });
+    closeSaveModal();
+    renderLibrary();
+  }
+  // 点弹窗外关闭
+  document.getElementById('saveModal').addEventListener('click', function(e) {
+    if (e.target === this) closeSaveModal();
+  });
+
+  // ── API Key 本地保存 ─────────────────────────────────
+  const API_KEY_STORAGE = 'ruichun_api_key';
+  function saveApiKey() {
+    const key = document.getElementById('apiKey').value.trim();
+    if (!key) return;
+    localStorage.setItem(API_KEY_STORAGE, key);
+    const badge = document.getElementById('apiKeySaved');
+    badge.textContent = '✓ 已保存';
+    badge.classList.add('show');
+  }
+  function clearApiKey() {
+    localStorage.removeItem(API_KEY_STORAGE);
+    document.getElementById('apiKey').value = '';
+    const badge = document.getElementById('apiKeySaved');
+    badge.textContent = '已清除';
+    badge.classList.add('show');
+    setTimeout(function() { badge.classList.remove('show'); }, 2000);
+  }
+  // 输入框失焦时自动保存
+  document.getElementById('apiKey').addEventListener('blur', function() {
+    if (this.value.trim()) saveApiKey();
+  });
+
+  // ── 工具函数 ────────────────────────────────────────
+  function getApiKey() {
+    return document.getElementById('apiKey').value.trim().replace(/[^\x20-\x7E]/g, '');
+  }
+  function showStatus(id, type, msg, loading) {
+    const el = document.getElementById(id);
+    el.className = 'status-bar ' + type;
+    el.innerHTML = loading ? '<div class="spinner"></div>' + msg : msg;
+  }
+  function hideStatus(id) {
+    document.getElementById(id).className = 'status-bar hidden';
+  }
+  function setCardState(cardId, state) {
+    document.getElementById(cardId).className = 'step-card ' + (state === 'active' ? 'active' : state === 'done' ? 'done' : 'disabled');
+  }
+
+  // ── 步骤1：选文件 ────────────────────────────────────
+  document.getElementById('fileInput').addEventListener('change', async function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    hideStatus('status1');
+    document.getElementById('btnUpload').disabled = true;
+    const url = URL.createObjectURL(file);
+    document.getElementById('originalAudio').src = url;
+    document.getElementById('originalPreview').classList.add('show');
+    showStatus('status1', 'loading', '正在检测音频时长...', true);
+    try {
+      const duration = await getAudioDuration(file);
+      if (duration < 10) {
+        showStatus('status1', 'error', '⚠️ 音频时长仅 ' + duration.toFixed(1) + ' 秒，需要 10 秒及以上，请重新选择。', false);
+        document.getElementById('uploadArea').classList.remove('has-file');
+        document.getElementById('uploadText').textContent = '点击选择音频文件';
+        return;
+      }
+      document.getElementById('uploadArea').classList.add('has-file');
+      document.getElementById('uploadText').textContent = '✓ ' + file.name + '（' + duration.toFixed(1) + ' 秒）';
+      showStatus('status1', 'success', '✓ 音频时长 ' + duration.toFixed(1) + ' 秒，符合要求', false);
+      document.getElementById('btnUpload').disabled = false;
+      voiceLabel = file.name.replace(/\.[^.]+$/, '');
+    } catch (err) {
+      showStatus('status1', 'error', '⚠️ 无法读取音频时长，请确认文件格式正确。', false);
+    }
+  });
+
+  function getAudioDuration(file) {
+    return new Promise(function(resolve, reject) {
+      const audio = new Audio();
+      audio.preload = 'metadata';
+      audio.onloadedmetadata = function() { resolve(audio.duration); };
+      audio.onerror = reject;
+      audio.src = URL.createObjectURL(file);
+    });
+  }
+
+  // ── 步骤1：上传文件 ──────────────────────────────────
+  async function uploadFile() {
+    const apiKey = getApiKey();
+    if (!apiKey) { showStatus('status1', 'error', '⚠️ 请先填写 API Key', false); return; }
+    const file = document.getElementById('fileInput').files[0];
+    if (!file) return;
+    document.getElementById('btnUpload').disabled = true;
+    showStatus('status1', 'loading', '正在上传音频文件...', true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('purpose', 'voice-clone-input');
+      const res = await fetch(BASE_URL + '/files', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + apiKey },
+        body: formData
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error && data.error.message ? data.error.message : '上传失败 (' + res.status + ')');
+      fileId = data.id;
+      showStatus('status1', 'success', '✓ 上传成功', false);
+      document.getElementById('num1').textContent = '✓';
+      setCardState('card1', 'done');
+      setCardState('card2', 'active');
+      document.getElementById('btnClone').disabled = false;
+    } catch (err) {
+      showStatus('status1', 'error', '⚠️ ' + err.message, false);
+      document.getElementById('btnUpload').disabled = false;
+    }
+  }
+
+  // ── 步骤2：克隆音色 ──────────────────────────────────
+  async function cloneVoice() {
+    const apiKey = getApiKey();
+    if (!apiKey) { showStatus('status2', 'error', '⚠️ 请先填写 API Key', false); return; }
+    document.getElementById('btnClone').disabled = true;
+    showStatus('status2', 'loading', '正在克隆音色，请稍候...', true);
+    try {
+      const res = await fetch(BASE_URL + '/voice/clone', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'glm-tts-clone',
+          voice_name: 'voice_' + Date.now(),
+          input: '你好，这是音色克隆测试。',
+          file_id: fileId
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error && data.error.message ? data.error.message : '克隆失败 (' + res.status + ')');
+
+      voiceId = data.voice;
+      document.getElementById('voiceStatusName').textContent = voiceLabel;
+      document.getElementById('voiceStatusBar').classList.add('show');
+      showStatus('status2', 'success', '✓ 音色克隆成功！', false);
+      document.getElementById('num2').textContent = '✓';
+      setCardState('card2', 'done');
+      setCardState('card3', 'active');
+      document.getElementById('btnGenerate').disabled = false;
+
+      // 弹出保存提示
+      openSaveModal(voiceId);
+    } catch (err) {
+      showStatus('status2', 'error', '⚠️ ' + err.message, false);
+      document.getElementById('btnClone').disabled = false;
+    }
+  }
+
+  // 更换声音
+  function changeVoice() {
+    voiceId = null; fileId = null; voiceLabel = '';
+    document.getElementById('voiceStatusBar').classList.remove('show');
+    document.getElementById('continueHint').classList.remove('show');
+    document.getElementById('uploadArea').classList.remove('has-file');
+    document.getElementById('uploadText').textContent = '点击选择音频文件';
+    document.getElementById('originalPreview').classList.remove('show');
+    document.getElementById('originalAudio').src = '';
+    document.getElementById('fileInput').value = '';
+    document.getElementById('btnUpload').disabled = true;
+    document.getElementById('num1').textContent = '1';
+    hideStatus('status1');
+    setCardState('card1', 'active');
+    document.getElementById('btnClone').disabled = true;
+    document.getElementById('num2').textContent = '2';
+    hideStatus('status2');
+    setCardState('card2', 'disabled');
+    document.getElementById('btnGenerate').disabled = true;
+    document.getElementById('num3').textContent = '3';
+    hideStatus('status3');
+    setCardState('card3', 'disabled');
+    renderLibrary();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function updateCharCount() {
+    const ta = document.getElementById('inputText');
+    document.getElementById('charCount').textContent = ta.value.length;
+    ta.style.height = 'auto';
+    ta.style.height = ta.scrollHeight + 'px';
+  }
+
+  // ── 步骤3：生成语音 ──────────────────────────────────
+  async function generateSpeech() {
+    const apiKey = getApiKey();
+    if (!apiKey) { showStatus('status3', 'error', '⚠️ 请先填写 API Key', false); return; }
+    const text = document.getElementById('inputText').value.trim();
+    if (!text) { showStatus('status3', 'error', '⚠️ 请输入目标文案', false); return; }
+    document.getElementById('btnGenerate').disabled = true;
+    showStatus('status3', 'loading', '正在生成语音，请稍候...', true);
+    setCardState('card4', 'active');
+    try {
+      const res = await fetch(BASE_URL + '/audio/speech', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'glm-tts', input: text, voice: voiceId, response_format: 'wav', speed: 1.0, volume: 1.0 })
+      });
+      if (!res.ok) {
+        let errMsg = '生成失败 (' + res.status + ')';
+        try { const e = await res.json(); if (e.error && e.error.message) errMsg = e.error.message; } catch(x) {}
+        throw new Error(errMsg);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      resultCount++;
+      addResultItem(resultCount, text.length > 30 ? text.slice(0, 30) + '…' : text, url, resultCount);
+      hideStatus('status3');
+      setCardState('card3', 'done');
+      setCardState('card4', 'done');
+      document.getElementById('num3').textContent = '✓';
+      document.getElementById('num4').textContent = '✓';
+      document.getElementById('resultCount').textContent = '共 ' + resultCount + ' 条';
+      document.getElementById('continueHint').classList.add('show');
+      document.getElementById('btnGenerate').disabled = false;
+      setCardState('card3', 'active');
+    } catch (err) {
+      showStatus('status3', 'error', '⚠️ ' + err.message, false);
+      document.getElementById('btnGenerate').disabled = false;
+    }
+  }
+
+  function addResultItem(index, snippet, url, idx) {
+    const list = document.getElementById('resultList');
+    const item = document.createElement('div');
+    item.className = 'result-item';
+    const now = new Date();
+    const timeStr = now.getHours() + ':' + String(now.getMinutes()).padStart(2,'0') + ':' + String(now.getSeconds()).padStart(2,'0');
+    item.innerHTML =
+      '<div class="result-item-meta"><span class="result-item-label">第 ' + index + ' 条 · ' + timeStr + '</span></div>' +
+      '<div class="result-item-text">' + escHtml(snippet) + '</div>' +
+      '<audio controls src="' + url + '"></audio>' +
+      '<div class="result-item-actions"><button class="btn btn-success btn-sm" data-url="' + url + '" data-idx="' + idx + '" onclick="downloadBlob(this)">⬇ 下载</button></div>';
+    list.insertBefore(item, list.firstChild);
+  }
+
+  function downloadBlob(btn) {
+    const a = document.createElement('a');
+    a.href = btn.dataset.url;
+    a.download = 'voice_' + btn.dataset.idx + '_' + Date.now() + '.wav';
+    a.click();
+  }
+
+  // 初始化
+  (function() {
+    const saved = localStorage.getItem(API_KEY_STORAGE);
+    if (saved) {
+      document.getElementById('apiKey').value = saved;
+      const badge = document.getElementById('apiKeySaved');
+      badge.textContent = '✓ 已保存';
+      badge.classList.add('show');
+    }
+  })();
+  renderLibrary();
+</script>
+</body>
+</html>
